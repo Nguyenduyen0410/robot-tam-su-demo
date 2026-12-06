@@ -572,11 +572,21 @@
               <h2 className="text-xl font-bold">Theo dõi sức khỏe</h2>
               <label className="flex items-center gap-2 text-sm">Khoảng thời gian
                 <select value={days} onChange={e => setDays(Number(e.target.value))} className="rounded-lg border border-slate-300 bg-white px-3 py-2">
-                  <option value={7}>7 ngày gần đây</option><option value={30}>30 ngày gần đây</option>
+                  <option value={7}>7 ngày gần đây (1 tuần)</option>
+                  <option value={14}>14 ngày gần đây (2 tuần)</option>
+                  <option value={21}>21 ngày gần đây (3 tuần)</option>
+                  <option value={30}>30 ngày gần đây (1 tháng)</option>
                 </select>
               </label>
             </div>
-            <CareJournal key={elderId} elderId={elderId} days={days} />
+            <CareJournal
+              key={elderId}
+              elderId={elderId}
+              days={days}
+              onChangeDays={setDays}
+              bpContext={{ latest, avgSys: avg('systolic'), avgDia: avg('diastolic'), avgHr: avgHeartRate, observedDays, readingsCount: visibleReadings.length, source: healthDataSource }}
+              onOpenSchedule={() => { setTab('schedule'); setEditingSchedule(null); setShowScheduleEditor(true); }}
+            />
             <div className="mb-4"><h2 className="text-xl font-bold">Huyết áp và nhịp tim</h2>
               <p className="text-sm text-slate-500">{!apiAvailable
                 ? 'Chưa tải được snapshot API Myka. App không thay thế bằng số đo mô phỏng.'
