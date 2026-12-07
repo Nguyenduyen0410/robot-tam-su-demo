@@ -591,7 +591,7 @@
               <p className="text-sm text-slate-500">{!apiAvailable
                 ? 'Chưa tải được snapshot API Myka. App không thay thế bằng số đo mô phỏng.'
                 : healthDataSource === 'third_party_api'
-                  ? 'Snapshot trích xuất từ API lịch sử Myka ngày 23/11/2026; biểu đồ kết thúc ở bản ghi ngày 22/11/2026. App giữ giờ đo do nguồn cung cấp, không tạo giờ đo 09:00/19:00.'
+                  ? `Dữ liệu từ API lịch sử Myka (${visibleReadings.length} bản ghi trong kỳ ${days} ngày; bản ghi mới nhất ngày ${snapshotEnd ? snapshotEnd.split('-').reverse().join('/') : 'gần nhất'}). App giữ nguyên giờ đo do nguồn cung cấp.`
                   : 'Dữ liệu minh họa của app. Không có số đo mới từ API Myka để hiển thị.'}</p>
             </div>
             
