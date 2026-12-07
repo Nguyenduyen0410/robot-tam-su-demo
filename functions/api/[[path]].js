@@ -333,16 +333,57 @@ export async function onRequest({ request, env, params }) {
       if (elderId !== 'E001') return json(request, { error: 'Bản mẫu API guide hiện chỉ được gán cho hồ sơ E001 (Bà Hoa).' }, 404);
       const days = Math.min(30, Math.max(7, Number(new URL(request.url).searchParams.get('days') || 7)));
       const source = 'third_party_api';
-      const newestDay = mykaTestReadings[0].timestamp.slice(0, 10);
+      let allReadings = mykaTestReadings;
+      let liveSync = false;
+      const backendBase = String(env.MYKA_BACKEND_URL || 'http://103.147.186.177:5004').replace(/\/+$/, '');
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3500);
+        const liveRes = await fetch(`${backendBase}/api/bpm/history?limit=200`, {
+          headers: { Accept: 'application/json' },
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        if (liveRes.ok) {
+          const payload = await liveRes.json();
+          const rawList = Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload) ? payload : []);
+          const parsed = rawList.map((row, idx) => {
+            const mAt = String(row.measured_at || row.timestamp || '').trim();
+            const ts = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(mAt) ? `${mAt.replace(' ', 'T')}+07:00` : mAt;
+            const sys = Number(row.sys ?? row.systolic);
+            const dia = Number(row.dia ?? row.diastolic);
+            const pul = Number(row.pul ?? row.heart_rate ?? row.heartRate);
+            if (!ts || !Number.isFinite(Date.parse(ts)) || sys < 60 || sys > 240 || dia < 40 || dia > 140 || sys <= dia || pul < 40 || pul > 200) return null;
+            return {
+              id: String(row.id || `MYKA-LIVE-${idx + 1}`),
+              elder_id: 'E001',
+              systolic: Math.round(sys),
+              diastolic: Math.round(dia),
+              heart_rate: Math.round(pul),
+              timestamp: ts,
+              received_at: null,
+              source: 'third_party_api',
+            };
+          }).filter(Boolean).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+          if (parsed.length > 0) {
+            allReadings = parsed;
+            liveSync = true;
+          }
+        }
+      } catch (_err) {
+        // Tự động dùng bộ snapshot 61 bản ghi mới nhất nếu backend tạm gián đoạn
+      }
+      const newestDay = allReadings[0].timestamp.slice(0, 10);
       const cutoff = new Date(Date.parse(newestDay) - (days - 1) * 86400000).toISOString().slice(0, 10);
-      const results = mykaTestReadings.filter(row => row.timestamp.slice(0, 10) >= cutoff);
-      if (!results.length) return json(request, { elder_id: elderId, summary: null, daily_readings: [], data_source: source, demo: source !== 'third_party_api' });
+      const results = allReadings.filter(row => row.timestamp.slice(0, 10) >= cutoff);
+      if (!results.length) return json(request, { elder_id: elderId, summary: null, daily_readings: [], data_source: source, live_sync: liveSync, demo: source !== 'third_party_api' });
       const latest = results[0];
       const avg = (key) => Math.round(results.reduce((sum, row) => sum + Number(row[key] || 0), 0) / results.length * 10) / 10;
       const status = Number(latest.systolic) >= 140 || Number(latest.diastolic) >= 90 ? 'critical' : Number(latest.systolic) >= 130 || Number(latest.diastolic) >= 85 ? 'warning' : 'normal';
       return json(request, {
         elder_id: elderId, period_days: days, elder_name: 'Bà Nguyễn Thị Hoa', data_source: source,
-        snapshot_end: newestDay, imported_on: '2026-11-23', demo: true,
+        live_sync: liveSync, total_available: allReadings.length,
+        snapshot_end: newestDay, imported_on: '2026-12-07', demo: true,
         latest_reading: latest,
         statistics: { total_measurements: results.length, avg_systolic: avg('systolic'), avg_diastolic: avg('diastolic'), avg_heart_rate: avg('heart_rate'), overall_status: status, overall_label: status === 'normal' ? 'Trong ngưỡng theo dõi' : status === 'warning' ? 'Cần người chăm sóc lưu ý' : 'Đã phát hiện chỉ số vượt ngưỡng' },
         daily_readings: results,
